@@ -1,9 +1,7 @@
-Week1-intro.pdf
-Week2-ling-essentials.pdf
-Week3-compmorph.pdf
-Week4-pos-tagging.pdf
-Week5-syntacticparsing.pdf
-Week6-compsem.pdf
-Exercises
-.history
+# Lecture slides
+*.pdf
+
+Exercises/
 Past exams/*.jpeg
+
+.history

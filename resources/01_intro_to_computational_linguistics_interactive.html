@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>01 · Intro to Computational Linguistics — Interactive</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ---- topic-specific: linguistic-level colours ---- */
+  :root {
+    --lv-phon:  #c084fc;
+    --lv-tok:   #38bdf8;
+    --lv-morph: #6ea8fe;
+    --lv-syn:   #4ade80;
+    --lv-sem:   #fbbf24;
+    --lv-disc:  #f472b6;
+  }
+
+  /* ---- pipeline ---- */
+  .pipe-layout { display: grid; grid-template-columns: 1fr 1.15fr; gap: 1.2rem; align-items: start; }
+  @media (max-width: 860px) { .pipe-layout { grid-template-columns: 1fr; } }
+
+  .pipeline { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
+  .pl-entries { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .plevel {
+    position: relative; cursor: pointer; user-select: none;
+    border: 1px solid var(--border-2); border-left: 4px solid var(--lvc, var(--accent));
+    background: var(--bg-3); border-radius: var(--radius-sm);
+    padding: .7rem .85rem; font-weight: 600; font-size: .95rem;
+    transition: all .15s ease;
+  }
+  .plevel small { display: block; font-weight: 500; font-size: .76rem; color: var(--text-mut); margin-top: .12rem; }
+  .plevel .pl-branch { font-family: var(--mono); font-size: .72rem; color: var(--text-dim); }
+  .plevel:hover { border-color: var(--lvc); background: #232838; }
+  .plevel.sel { background: color-mix(in srgb, var(--lvc) 16%, var(--bg-3)); border-color: var(--lvc); box-shadow: 0 0 0 1px var(--lvc) inset; }
+  .plevel.dim { opacity: .4; }
+  .plevel[data-level="phon"]  { --lvc: var(--lv-phon); }
+  .plevel[data-level="tok"]   { --lvc: var(--lv-tok); }
+  .plevel[data-level="morph"] { --lvc: var(--lv-morph); }
+  .plevel[data-level="syn"]   { --lvc: var(--lv-syn); }
+  .plevel[data-level="sem"]   { --lvc: var(--lv-sem); }
+  .plevel[data-level="disc"]  { --lvc: var(--lv-disc); }
+  .pl-arrow { text-align: center; color: var(--text-mut); font-size: .8rem; letter-spacing: .2em; }
+
+  .pl-detail { position: sticky; top: 4.2rem; }
+  .pl-detail .lv-name { font-size: 1.1rem; font-weight: 700; margin: 0 0 .1rem; }
+  .pl-detail .lv-tagline { font-family: var(--mono); font-size: .78rem; color: var(--text-dim); margin-bottom: .7rem; }
+  .pl-out {
+    background: var(--bg-inset); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: .8rem .9rem; margin-top: .7rem;
+    font-family: var(--mono); font-size: .84rem; line-height: 1.6; color: #cbd5e1; overflow-x: auto;
+  }
+  .pl-out .tok { display: inline-block; background: var(--bg-3); border: 1px solid var(--border-2); border-radius: 5px; padding: .05rem .4rem; margin: .1rem; }
+  .pl-out b { color: var(--text); }
+  .tick { color: var(--good); } .cross { color: var(--bad); }
+
+  /* ---- sentence with highlightable spans ---- */
+  .sentence { font-size: 1.35rem; line-height: 1.7; margin: .4rem 0 1rem; letter-spacing: -.01em; }
+  .amb { color: var(--warn); border-bottom: 2px dotted var(--warn); cursor: default; }
+
+  .reading { display: flex; gap: .6rem; align-items: baseline; padding: .5rem 0; border-top: 1px dashed var(--border); }
+  .reading:first-of-type { border-top: none; }
+  .reading .r-num { font-family: var(--mono); color: var(--accent-2); font-weight: 700; flex: none; }
+  .reading .r-txt b { color: var(--text); }
+
+  /* ---- prosody demo ---- */
+  .prosody { font-size: 1.5rem; margin: .6rem 0 1rem; display: flex; flex-wrap: wrap; gap: .1rem .55rem; }
+  .pword {
+    cursor: pointer; padding: .1rem .25rem; border-radius: 6px;
+    transition: all .12s ease; color: var(--text-dim);
+  }
+  .pword:hover { color: var(--text); background: var(--bg-3); }
+  .pword.stressed {
+    color: #0b1220; background: var(--warn); font-weight: 800;
+    transform: scale(1.06); box-shadow: 0 4px 14px rgba(251,191,36,.3);
+  }
+  .prosody-out { min-height: 2.4rem; font-size: 1.02rem; }
+
+  /* ---- crash blossoms ---- */
+  .cb { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .8rem .9rem; margin: .6rem 0; background: var(--bg-3); }
+  .cb .headline { font-weight: 700; font-size: 1.02rem; }
+  .cb .readings { display: none; margin-top: .6rem; }
+  .cb.open .readings { display: block; }
+  .cb .hint { font-size: .8rem; color: var(--text-mut); }
+
+  /* ---- NLU / NLG ---- */
+  .flow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1rem; align-items: center; }
+  @media (max-width: 720px) { .flow { grid-template-columns: 1fr; } .flow .flow-mid { transform: rotate(90deg); } }
+  .flow-col { background: var(--bg-3); border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 1rem; }
+  .flow-col h4 { margin: 0 0 .2rem; font-size: 1rem; }
+  .flow-col ul { margin: .5rem 0 0; padding-left: 1.1rem; color: var(--text-dim); font-size: .9rem; }
+  .flow-col li { margin: .2rem 0; }
+  .flow-mid { font-size: 1.8rem; color: var(--accent); text-align: center; }
+  .flow-col.nlu { border-left: 4px solid var(--lv-syn); }
+  .flow-col.nlg { border-left: 4px solid var(--lv-disc); }
+
+  /* ---- next-token bars ---- */
+  .ntk-prompt { font-family: var(--mono); font-size: 1.05rem; background: var(--bg-inset); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .7rem .9rem; margin-bottom: .3rem; }
+  .ntk-prompt .cursor { color: var(--accent-2); }
+  .bar-row { display: grid; grid-template-columns: 80px 1fr 52px; gap: .6rem; align-items: center; margin: .45rem 0; }
+  .bar-word { font-family: var(--mono); text-align: right; color: var(--text-dim); }
+  .bar-track { background: var(--bg-inset); border-radius: 6px; height: 22px; overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .8s cubic-bezier(.2,.8,.2,1); border-radius: 6px 0 0 6px; }
+  .bar-pct { font-family: var(--mono); font-size: .82rem; color: var(--text); }
+
+  /* ---- grammaticality quiz ---- */
+  .quiz-sentence { font-size: 1.3rem; font-style: italic; margin: .5rem 0 1rem; min-height: 3.2rem; }
+  .quiz-verdict { margin-top: 1rem; min-height: 4rem; }
+  .verdict-line { font-weight: 700; margin-bottom: .3rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="eyebrow">Topic 01 · Computational Linguistics · Passau SS 2026</span>
+  <h1>Intro: the map of the whole course</h1>
+  <p>Five interactive views of Lecture 1 — the linguistic-levels pipeline, the six flavours of ambiguity, the analysis/synthesis split, and where the classical levels reappear inside an LLM. Companion to <code>01_intro_to_computational_linguistics.md</code>.</p>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-panel="pipeline">🧅 Levels pipeline</button>
+  <button class="tab" data-panel="ambiguity">🔀 Ambiguity</button>
+  <button class="tab" data-panel="prosody">🎚️ Prosody &amp; crash blossoms</button>
+  <button class="tab" data-panel="flow">↔️ NLU / NLG</button>
+  <button class="tab" data-panel="llm">🤖 In the LLM era</button>
+</nav>
+
+<!-- ==================== PANEL 1: PIPELINE ==================== -->
+<section class="panel active" id="panel-pipeline">
+  <p class="panel-intro">Language understanding is factored into a stack of <b>levels</b>, each enriching the output of the one below. Two front doors — <b>speech</b> and <b>text</b> — converge once the raw signal has become <b>symbols</b>. Click any level, or press <b>Run pipeline</b> to trace the sentence <span class="mono">“The wizard checks the code.”</span> down the whole stack.</p>
+
+  <div class="card">
+    <div class="spread">
+      <div class="controls" style="margin:0">
+        <span class="small dim">Input channel:</span>
+        <div class="btn-group" id="channel">
+          <button class="btn active" data-ch="text">📄 text</button>
+          <button class="btn" data-ch="speech">🔊 speech</button>
+        </div>
+      </div>
+      <div class="controls" style="margin:0">
+        <button class="btn" id="pl-step">Step ▸</button>
+        <button class="btn primary" id="pl-run">Run pipeline ▶</button>
+        <button class="btn ghost" id="pl-reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="steps" id="pl-steps" style="margin-top:1rem"></div>
+
+    <div class="pipe-layout" style="margin-top:.5rem">
+      <div class="pipeline" id="pipeline">
+        <div class="pl-entries">
+          <div class="plevel entry" data-level="phon"><span class="pl-branch">🔊 speech →</span> Phonetic / Phonological <small>sound → symbols</small></div>
+          <div class="plevel entry" data-level="tok"><span class="pl-branch">📄 text →</span> OCR / Tokenization <small>marks → symbols</small></div>
+        </div>
+        <div class="pl-arrow">▼ &nbsp; symbols converge &nbsp; ▼</div>
+        <div class="plevel" data-level="morph">Morphological analysis <small>words → morphemes + features</small></div>
+        <div class="pl-arrow">▼</div>
+        <div class="plevel" data-level="syn">Syntactic analysis <small>words → grammatical structure</small></div>
+        <div class="pl-arrow">▼</div>
+        <div class="plevel" data-level="sem">Semantic interpretation <small>structure → meaning</small></div>
+        <div class="pl-arrow">▼</div>
+        <div class="plevel" data-level="disc">Discourse processing <small>sentence → meaning-in-context</small></div>
+      </div>
+
+      <div class="card pl-detail" id="pl-detail" style="margin:0"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== PANEL 2: AMBIGUITY ==================== -->
+<section class="panel" id="panel-ambiguity">
+  <p class="panel-intro">The deep reason language is hard: one surface form fits several analyses — and ambiguity strikes at <b>every level of the pipeline</b>, so the pipeline doubles as a taxonomy of ways to be misunderstood. Pick a type.</p>
+
+  <div class="card">
+    <div class="chips" id="amb-chips"></div>
+    <div id="amb-detail"></div>
+  </div>
+</section>
+
+<!-- ==================== PANEL 3: PROSODY + CRASH BLOSSOMS ==================== -->
+<section class="panel" id="panel-prosody">
+  <p class="panel-intro">Writing throws away <b>prosody</b> (stress, pitch, rhythm). Some sentences are unambiguous aloud but many-ways ambiguous on paper — proof that text isn’t simply “speech minus sound.”</p>
+
+  <div class="card">
+    <h3><span class="num">§4.3</span> Stress changes everything — click a word to stress it</h3>
+    <div class="prosody" id="prosody"></div>
+    <div class="prosody-out info-box info" id="prosody-out"><span class="dim">Click any word above to hear what the stress implies.</span></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="num">§4.2</span> Crash blossoms — headlines with a double meaning</h3>
+    <p class="small dim">Compressed headlines collide POS-, attachment- and bracketing-ambiguity at once. Click to reveal both readings.</p>
+    <div id="crash"></div>
+  </div>
+</section>
+
+<!-- ==================== PANEL 4: NLU / NLG ==================== -->
+<section class="panel" id="panel-flow">
+  <p class="panel-intro">Every CL task points one of two ways. <b>Analysis</b> pulls structure <i>out of</i> text (understanding); <b>synthesis</b> pushes structure <i>into</i> text (generation). Machine translation does both.</p>
+
+  <div class="card">
+    <div class="flow">
+      <div class="flow-col nlu">
+        <h4>Analysis — NLU <span class="badge info">text → structure</span></h4>
+        <p class="small dim" style="margin:.3rem 0 0">Decoding structured information <i>from</i> text.</p>
+        <ul>
+          <li>Token &amp; sentence splitting</li>
+          <li>Stemming &amp; lemmatization</li>
+          <li>Part-of-speech tagging</li>
+          <li>Syntactic parsing</li>
+          <li>Named-entity recognition</li>
+        </ul>
+      </div>
+      <div class="flow-mid" id="flow-arrow">⇄</div>
+      <div class="flow-col nlg">
+        <h4>Synthesis — NLG <span class="badge" style="color:var(--lv-disc);border-color:var(--lv-disc)">structure → text</span></h4>
+        <p class="small dim" style="margin:.3rem 0 0">Encoding structured information <i>into</i> text.</p>
+        <ul>
+          <li>Lexicon generation</li>
+          <li>Spelling correction</li>
+          <li>Summarization</li>
+          <li>Text style transfer</li>
+        </ul>
+      </div>
+    </div>
+    <div class="controls center" style="justify-content:center;margin-top:1rem">
+      <button class="btn" data-dir="nlu">▶ Trace analysis (read)</button>
+      <button class="btn" data-dir="nlg">◀ Trace synthesis (write)</button>
+    </div>
+    <div class="info-box" id="flow-note" style="margin-top:1rem"><span class="dim">An LLM collapses both directions into a single next-token predictor — see the next tab.</span></div>
+  </div>
+</section>
+
+<!-- ==================== PANEL 5: LLM ERA ==================== -->
+<section class="panel" id="panel-llm">
+  <p class="panel-intro">Today’s LLMs fuse understanding and generation into one <b>next-token predictor</b> — yet they still trip on the exact ambiguities and low-frequency constructions the classical levels name. That’s why the pipeline survives underground as a <b>diagnostic map</b>.</p>
+
+  <div class="card">
+    <h3><span class="num">§8</span> An LLM is a next-token guesser</h3>
+    <div class="ntk-prompt"><span class="dim">&lt;s&gt;</span> not all heroes wear <span class="cursor">▍</span></div>
+    <div id="ntk-bars"></div>
+    <div class="controls" style="margin-top:.8rem"><button class="btn primary" id="ntk-go">Predict next token ▶</button></div>
+    <p class="small dim">The probability machinery behind <code>P(capes | not all heroes wear)</code> — the chain rule &amp; MLE — is all of Topic 11. Note how “understanding” and “generating” have become one objective.</p>
+  </div>
+
+  <div class="card">
+    <h3><span class="num">§8</span> …but the seams show — grammaticality quiz</h3>
+    <p class="small dim">Dentella et al. (2023): GPT-3 judged rarer constructions wrong <b>79%</b> of the time. You judge — is each sentence grammatical &amp; meaningful?</p>
+    <div class="quiz-sentence" id="quiz-sentence"></div>
+    <div class="controls">
+      <button class="btn" id="q-yes">✓ Grammatical</button>
+      <button class="btn" id="q-no">✗ Not grammatical</button>
+      <button class="btn ghost" id="q-next" style="margin-left:auto" disabled>Next ▸</button>
+    </div>
+    <div class="quiz-verdict" id="quiz-verdict"></div>
+  </div>
+
+  <div class="card">
+    <h3><span class="num">§8</span> The levels as a debugging checklist</h3>
+    <p class="small dim">When an LLM output is wrong, don’t say “it hallucinated” — ask <i>which level failed</i>.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Level</th><th>Modern failure mode</th><th>Where it lives in the stack</th></tr></thead>
+        <tbody id="diag-body"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="footer-note wrap">
+  Interactive companion to <b>01 — Introduction to Computational Linguistics</b>. Examples drawn from the Week 1 lecture (Hautli-Janisz, Univ. Passau) and Jurafsky &amp; Martin, <i>SLP</i> 3rd ed. Built for pen-and-paper exam prep — every widget maps to a section of the <code>.md</code> chapter.
+</div>
+
+<script>
+/* ============================ PANEL 1: PIPELINE ============================ */
+const LEVELS = {
+  phon: {
+    name: "Phonetic / Phonological analysis",
+    tag: "sound → symbols  ·  the speech front-door",
+    def: "Phonetics = the study of human sound (production, transmission, perception). Phonology = the sound SYSTEM within & across languages.",
+    out: `Acoustic wave → sound segments. The final sound of <b>checks</b> is the voiceless /s/ (not /z/), because it follows the voiceless /k/ — the exact <b>brakes</b> vs. <b>waves</b> rule. Either way we land on the same 6 symbols.`
+  },
+  tok: {
+    name: "OCR / Tokenization",
+    tag: "marks → symbols  ·  the text front-door",
+    def: "Split the raw character stream into linguistic units (tokens). Trivial here — a minefield in the wild (hyphens, ‘Dr.’, no-space scripts).",
+    out: `<span class="tok">The</span><span class="tok">wizard</span><span class="tok">checks</span><span class="tok">the</span><span class="tok">code</span><span class="tok">.</span><br><span class="dim">6 tokens — the period is its own token.</span>`
+  },
+  morph: {
+    name: "Morphological analysis",
+    tag: "words → morphemes + features",
+    def: "Break each word into morphemes (minimal meaning-bearing units) and read off its features.",
+    out: `<b>The</b> → Det, definite<br><b>wizard</b> → wizard · Noun · Sg<br><b>checks</b> → check + <b>-s</b> · <b>check+V+3Sg+Pres</b><br><b>code</b> → code · Noun · Sg<br><span class="dim">(checks is also analysable as check+N+Pl — a fork we resolve later.)</span>`
+  },
+  syn: {
+    name: "Syntactic analysis",
+    tag: "words → grammatical structure",
+    def: "Assemble words into a grammatical tree (S → NP VP, NP → Det N, VP → V NP).",
+    out: `          S<br>     ┌────┴────┐<br>    NP        VP<br>  ┌─┴─┐     ┌─┴──┐<br> Det   N   V     NP<br> the wizard checks ┌┴─┐<br>                  Det  N<br>                  the code<br><br><span class="dim">subject NP <b>the wizard</b> + VP <b>checks the code</b>.</span>`
+  },
+  sem: {
+    name: "Semantic interpretation",
+    tag: "structure → meaning",
+    def: "Map the tree to a meaning representation. Nodes become roles in an event (neo-Davidsonian).",
+    out: `∃e. <b>check</b>(e) ∧ <b>Agent</b>(e, wizard) ∧ <b>Theme</b>(e, code)<br><br><span class="dim">“there is a checking event e; its doer is the wizard, the thing checked is the code.” The wizard & code are no longer tree nodes — they play roles.</span>`
+  },
+  disc: {
+    name: "Discourse processing",
+    tag: "sentence → meaning-in-context",
+    def: "Look beyond the single sentence: reference, coherence, the utterance’s function.",
+    out: `<b>the</b> code ⇒ presupposes a specific, already-known code (which one? the discourse must supply it).<br><br>Said by a team lead in stand-up, this same sentence can <i>function</i> as an assignment or a reassurance — not a neutral report. Same symbols, situation fixes the force.`
+  }
+};
+const SEQ_TEXT   = ["tok","morph","syn","sem","disc"];
+const SEQ_SPEECH = ["phon","morph","syn","sem","disc"];
+let channel = "text";
+let seq = SEQ_TEXT;
+let stepIdx = -1;
+let runTimer = null;
+
+const pipelineEl = document.getElementById("pipeline");
+const detailEl   = document.getElementById("pl-detail");
+const stepsEl    = document.getElementById("pl-steps");
+
+function selectLevel(id) {
+  document.querySelectorAll(".plevel").forEach(el => el.classList.toggle("sel", el.dataset.level === id));
+  const L = LEVELS[id];
+  detailEl.innerHTML = `<div class="lv-name" style="color:var(--lv-${id})">${L.name}</div>
+    <div class="lv-tagline">${L.tag}</div>
+    <div>${L.def}</div>
+    <div class="small dim" style="margin-top:.7rem">Output for “The wizard checks the code.”</div>
+    <div class="pl-out">${L.out}</div>`;
+}
+function dimEntries() {
+  const keep = channel === "text" ? "tok" : "phon";
+  document.querySelector('.plevel[data-level="phon"]').classList.toggle("dim", keep !== "phon");
+  document.querySelector('.plevel[data-level="tok"]').classList.toggle("dim", keep !== "tok");
+}
+function renderSteps() {
+  stepsEl.innerHTML = seq.map((id, i) => {
+    const cls = i < stepIdx ? "done" : (i === stepIdx ? "active" : "");
+    const label = LEVELS[id].name.split(" ")[0];
+    return `<span class="step ${cls}" style="${i===stepIdx?`border-color:var(--lv-${id})`:''}"><span class="dot">${i+1}</span>${label}</span>`;
+  }).join("");
+}
+function gotoStep(i) {
+  stepIdx = Math.max(0, Math.min(seq.length - 1, i));
+  selectLevel(seq[stepIdx]);
+  renderSteps();
+}
+function resetPipe() {
+  clearInterval(runTimer); runTimer = null;
+  stepIdx = -1; renderSteps();
+  document.querySelectorAll(".plevel").forEach(el => el.classList.remove("sel"));
+  detailEl.innerHTML = `<div class="lv-name">Pick a level ↑</div><div class="lv-tagline">or press “Run pipeline”.</div><p class="dim">Each box takes the previous box’s output and adds a richer layer. The two front-doors converge at morphology — that convergence is the “symbol is invariant across encodings” principle drawn as a diagram.</p>`;
+}
+
+pipelineEl.addEventListener("click", e => {
+  const box = e.target.closest(".plevel");
+  if (!box) return;
+  const id = box.dataset.level;
+  const idx = seq.indexOf(id);
+  if (idx >= 0) { stepIdx = idx; renderSteps(); }
+  selectLevel(id);
+});
+document.getElementById("channel").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  channel = b.dataset.ch;
+  seq = channel === "text" ? SEQ_TEXT : SEQ_SPEECH;
+  document.querySelectorAll("#channel .btn").forEach(x => x.classList.toggle("active", x === b));
+  dimEntries(); resetPipe();
+});
+document.getElementById("pl-step").addEventListener("click", () => { clearInterval(runTimer); gotoStep(stepIdx + 1); });
+document.getElementById("pl-reset").addEventListener("click", resetPipe);
+document.getElementById("pl-run").addEventListener("click", () => {
+  clearInterval(runTimer);
+  stepIdx = -1;
+  runTimer = setInterval(() => {
+    if (stepIdx + 1 >= seq.length) { gotoStep(seq.length - 1); clearInterval(runTimer); return; }
+    gotoStep(stepIdx + 1);
+  }, 950);
+  gotoStep(0);
+});
+dimEntries(); resetPipe();
+
+/* ============================ PANEL 2: AMBIGUITY ============================ */
+const AMB = [
+  { key:"Phonetic", lvl:"phon", lvlName:"Phonetics / Phonology",
+    s:['wreck a nice beach'], amb:'wreck a nice beach',
+    readings:[["a","wreck a nice beach — <b>destroy a lovely beach</b>"],["b","<b>recognize speech</b> — near-identical sound stream"]],
+    note:"The sound stream doesn’t mark word boundaries (no little silences between spoken words), so the front-end must guess the segmentation." },
+  { key:"Word sense", lvl:"sem", lvlName:"Lexical semantics",
+    s:['I went to the ','bank','.'], amb:'bank',
+    readings:[["a","the <b>side of a river</b>"],["b","a <b>financial institution</b>"]],
+    note:"One spelling, two meanings (a homonym). Choosing correctly is Word-Sense Disambiguation." },
+  { key:"Part of speech", lvl:"morph", lvlName:"Morphology / Syntax boundary",
+    s:['I ','made',' her ','duck','.'], amb:'made … duck',
+    readings:[["1","I <b>cooked</b> duck (the bird) <i>for</i> her"],["2","I cooked the duck <i>belonging to</i> her"],["3","I <b>created</b> the toy duck she owns"],["4","I <b>caused her</b> to lower her head (duck = verb)"],["5","I magically <b>turned her into</b> a duck"]],
+    note:"Forks at THREE words at once: make (cook/create/cause/transform), her (possessive/object), duck (noun/verb)." },
+  { key:"Attachment", lvl:"syn", lvlName:"Syntax",
+    s:['I saw a man with a telescope.'], amb:'with a telescope',
+    readings:[["a","I <b>used a telescope</b> to see the man (PP attaches to <i>saw</i>)"],["b","I saw a man <b>who had a telescope</b> (PP attaches to <i>a man</i>)"]],
+    note:"Same words, two different trees — where does the prepositional phrase attach?" },
+  { key:"Coordination", lvl:"syn", lvlName:"Syntax",
+    s:['If you love money problems show up.'], amb:'money problems',
+    readings:[["a","If you love <b>money</b>, problems show up"],["b","If you love, <b>money problems</b> show up"]],
+    note:"Where does the clause break? The scope of the coordination/clause boundary is undetermined." },
+  { key:"Speech act", lvl:"disc", lvlName:"Pragmatics",
+    s:['Have you emptied the dishwasher?'], amb:'Have you emptied the dishwasher?',
+    readings:[["a","a literal <b>yes/no question</b> about a past event"],["b","an indirect <b>request</b>: “please empty it”"],["c","a <b>reproach</b>: “you still haven’t!”"]],
+    note:"The illocutionary force — what the utterance DOES — is undetermined by the words; the situation fixes it." }
+];
+const ambChips = document.getElementById("amb-chips");
+const ambDetail = document.getElementById("amb-detail");
+ambChips.innerHTML = AMB.map((a,i)=>`<button class="chip ${i===0?'active':''}" data-i="${i}">${a.key}</button>`).join("");
+function renderAmb(i) {
+  const a = AMB[i];
+  const sentence = a.s.map(part => part === a.amb ? `<span class="amb">${part}</span>` : part).join("");
+  ambDetail.innerHTML = `
+    <div class="spread"><span class="badge" style="color:var(--lv-${a.lvl});border-color:var(--lv-${a.lvl})">${a.lvlName}</span></div>
+    <div class="sentence">“${sentence}”</div>
+    <div>${a.readings.map(r=>`<div class="reading"><span class="r-num">${r[0]}</span><span class="r-txt">${r[1]}</span></div>`).join("")}</div>
+    <div class="info-box info" style="margin-bottom:0"><span class="title">Why it’s hard</span>${a.note}</div>`;
+}
+ambChips.addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  document.querySelectorAll("#amb-chips .chip").forEach(x=>x.classList.toggle("active", x===b));
+  renderAmb(+b.dataset.i);
+});
+renderAmb(0);
+
+/* ============================ PANEL 3: PROSODY + CRASH ============================ */
+const PWORDS = ["I","never","said","she","stole","my","money"];
+const PMEAN = [
+  "…<b>someone else</b> said it, not me.",
+  "I <b>deny ever</b> saying it at all.",
+  "I <b>implied</b> it, but didn’t <i>say</i> it outright.",
+  "I said someone <b>else</b> stole it — not her.",
+  "I said she <b>borrowed</b> it, didn’t <i>steal</i> it.",
+  "I said she stole <b>someone else’s</b> money, not mine.",
+  "I said she stole something else of mine — not the <b>money</b>."
+];
+const prosodyEl = document.getElementById("prosody");
+const prosodyOut = document.getElementById("prosody-out");
+prosodyEl.innerHTML = PWORDS.map((w,i)=>`<span class="pword" data-i="${i}">${w}</span>`).join("");
+prosodyEl.addEventListener("click", e => {
+  const w = e.target.closest(".pword"); if (!w) return;
+  const i = +w.dataset.i;
+  document.querySelectorAll(".pword").forEach(x=>x.classList.toggle("stressed", x===w));
+  prosodyOut.innerHTML = `<b style="color:var(--warn)">${PWORDS[i]}</b> stressed → ${PMEAN[i]} <span class="dim small">(reading ${i+1} of 7)</span>`;
+});
+
+const CRASH = [
+  { h:"Teacher Strikes Idle Kids", r:[
+    "A teacher <b>hits</b> lazy kids. (Strikes = verb, Idle = adjective)",
+    "Teachers’ <b>strikes</b> leave kids <b>idle</b>. (Strikes = noun, Idle = verb)"]},
+  { h:"Hospitals Are Sued by 7 Foot Doctors", r:[
+    "…by <b>seven-foot-tall</b> doctors. ([7-foot][doctors])",
+    "…by <b>seven podiatrists</b> (foot-doctors). ([7][foot-doctors])"]},
+  { h:"Local High School Dropouts Cut in Half", r:[
+    "The <b>dropout rate fell 50%</b>. (figurative)",
+    "The dropouts were <b>physically cut in half</b>. (grim literal)"]},
+  { h:"St John Ambulance to teach teens to help stab victims", r:[
+    "…assist <b>people who were stabbed</b>. (help [stab-victims])",
+    "…assist <b>in stabbing</b> victims. ([help-stab] victims)"]}
+];
+document.getElementById("crash").innerHTML = CRASH.map((c,i)=>`
+  <div class="cb" data-i="${i}">
+    <div class="headline">“${c.h}” <span class="hint">— click to reveal</span></div>
+    <div class="readings">${c.r.map((x,j)=>`<div class="reading"><span class="r-num">${j===0?'a':'b'}</span><span class="r-txt">${x}</span></div>`).join("")}</div>
+  </div>`).join("");
+document.getElementById("crash").addEventListener("click", e => {
+  const cb = e.target.closest(".cb"); if (!cb) return; cb.classList.toggle("open");
+});
+
+/* ============================ PANEL 4: NLU / NLG ============================ */
+const flowArrow = document.getElementById("flow-arrow");
+const flowNote = document.getElementById("flow-note");
+document.querySelectorAll("[data-dir]").forEach(btn => btn.addEventListener("click", () => {
+  const dir = btn.dataset.dir;
+  if (dir === "nlu") {
+    flowArrow.textContent = "→";
+    flowNote.innerHTML = `<span class="title">Analysis (NLU): text → structure.</span> Climb the pipeline — tokenize → lemmatize → tag → parse → extract. This is “reading”: turning unstructured marks into trees, labels, logic.`;
+  } else {
+    flowArrow.textContent = "←";
+    flowNote.innerHTML = `<span class="title">Synthesis (NLG): structure → text.</span> Descend from an intended message down to well-formed surface text. This is “writing” — where modern LLMs now dominate.`;
+  }
+  setTimeout(()=>{ flowArrow.textContent = "⇄"; }, 2200);
+}));
+
+/* ============================ PANEL 5: LLM ERA ============================ */
+const NTK = [["capes",90],["pants",5],["socks",2],["…",3]];
+const ntkBars = document.getElementById("ntk-bars");
+ntkBars.innerHTML = NTK.map(t=>`
+  <div class="bar-row"><span class="bar-word">${t[0]}</span>
+  <div class="bar-track"><div class="bar-fill" data-pct="${t[1]}"></div></div>
+  <span class="bar-pct" data-target="${t[1]}">0%</span></div>`).join("");
+function animateBars() {
+  ntkBars.querySelectorAll(".bar-fill").forEach(f => { f.style.width = f.dataset.pct + "%"; });
+  ntkBars.querySelectorAll(".bar-pct").forEach(p => {
+    const target = +p.dataset.target; let v = 0;
+    const t = setInterval(()=>{ v += Math.ceil(target/18)||1; if(v>=target){v=target;clearInterval(t);} p.textContent = v+"%"; }, 45);
+  });
+}
+document.getElementById("ntk-go").addEventListener("click", animateBars);
+
+const QUIZ = [
+  { s:"More people have been to Russia than I have.", ok:false, tag:"Comparative illusion",
+    why:"<b>Sounds</b> fine, but is <b>meaningless</b> — you can’t compare a count of people to a single ‘I have’. GPT-3 tends to wrongly accept it." },
+  { s:"More people have been to Russia than elephants have.", ok:true, tag:"Comparative (coherent)",
+    why:"The grammatical, meaningful control — a real comparison of two counts." },
+  { s:"The key to the drawers are on the table.", ok:false, tag:"Agreement attraction",
+    why:"Subject is <b>key</b> (singular) → should be <b>is</b>. The verb is wrongly attracted to the nearer noun <i>drawers</i>. A classic long-distance agreement trap." },
+  { s:"Dogs dogs dog dog dogs.", ok:true, tag:"Centre-embedding",
+    why:"Grammatical but brutal: ‘dogs [that] dogs dog [i.e. harass], dog [harass] dogs.’ Hard for humans AND models." }
+];
+let qi = 0, qLocked = false;
+const qsEl = document.getElementById("quiz-sentence");
+const qvEl = document.getElementById("quiz-verdict");
+function renderQuiz() {
+  qLocked = false;
+  qsEl.innerHTML = `“${QUIZ[qi].s}” <span class="badge">${QUIZ[qi].tag}</span>`;
+  qvEl.innerHTML = "";
+  document.getElementById("q-next").disabled = true;
+  document.getElementById("q-yes").disabled = false;
+  document.getElementById("q-no").disabled = false;
+}
+function answer(said) {
+  if (qLocked) return; qLocked = true;
+  const q = QUIZ[qi];
+  const correct = said === q.ok;
+  document.getElementById("q-next").disabled = false;
+  document.getElementById("q-yes").disabled = true;
+  document.getElementById("q-no").disabled = true;
+  qvEl.innerHTML = `<div class="info-box ${q.ok?'success':'danger'}">
+    <div class="verdict-line">${correct?'<span class="tick">✓ You’re right</span>':'<span class="cross">✗ Tricky one</span>'} — this sentence is <b>${q.ok?'grammatical & meaningful':'NOT grammatical / meaningless'}</b>.</div>
+    ${q.why}</div>`;
+}
+document.getElementById("q-yes").addEventListener("click", ()=>answer(true));
+document.getElementById("q-no").addEventListener("click", ()=>answer(false));
+document.getElementById("q-next").addEventListener("click", ()=>{ qi=(qi+1)%QUIZ.length; renderQuiz(); });
+renderQuiz();
+
+const DIAG = [
+  ["Tokenization / Morphology","Can’t spell ‘strawberry’ backwards; over-segments other languages → higher $/latency","BPE subword tokenizer; multilingual cost & fairness"],
+  ["Syntax","Long-distance agreement & attachment errors","Structural probes on attention heads; grammar-constrained decoding"],
+  ["Semantics","Misses negation, roles, compositionality","Embeddings, vector DB, cosine search in RAG"],
+  ["Pragmatics / Discourse","Coreference & faithfulness break over long context","Multi-turn dialogue, summarization, argument mining"],
+  ["Whole map","‘Fluent ≠ correct’ (the eternal ELIZA warning)","Per-level evals & deterministic guardrails (FST, CFG)"]
+];
+document.getElementById("diag-body").innerHTML = DIAG.map(r=>`<tr><td><b style="color:var(--text)">${r[0]}</b></td><td>${r[1]}</td><td class="dim">${r[2]}</td></tr>`).join("");
+
+/* ============================ TABS ============================ */
+document.getElementById("tabs").addEventListener("click", e => {
+  const t = e.target.closest(".tab"); if (!t) return;
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active", x===t));
+  document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active", p.id === "panel-"+t.dataset.panel));
+  window.scrollTo({top:0, behavior:"smooth"});
+});
+</script>
+</body>
+</html>
